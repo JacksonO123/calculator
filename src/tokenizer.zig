@@ -1,5 +1,4 @@
 const std = @import("std");
-const utils = @import("utils.zig");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 

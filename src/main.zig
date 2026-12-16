@@ -8,7 +8,6 @@ const log_mod = @import("logger.zig");
 const parser = @import("parser.zig");
 const tokenizer = @import("tokenizer.zig");
 const TokenUtil = tokenizer.TokenUtil;
-const utils = @import("utils.zig");
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());

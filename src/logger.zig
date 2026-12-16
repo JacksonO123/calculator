@@ -1,7 +1,6 @@
 const std = @import("std");
 const logger = @import("logger.zig");
 const tokenizer = @import("tokenizer.zig");
-const utils = @import("utils.zig");
 const TokenUtil = tokenizer.TokenUtil;
 const Writer = std.Io.Writer;
 
@@ -28,7 +27,7 @@ pub const Logger = struct {
         };
     }
 
-    pub fn logError(self: *Self, err: anyerror, writer: *Writer) anyerror {
+    pub fn log_error(self: *Self, err: anyerror, writer: *Writer) anyerror {
         const err_str = @errorName(err);
         const num_surrounding_lines = 1;
         const context_block = find_surrounding_lines(
