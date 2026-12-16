@@ -4,7 +4,7 @@ const Allocator = std.mem.Allocator;
 const errors = @import("errors.zig");
 const parser = @import("parser.zig");
 
-pub fn simplifyAdd(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
+pub fn simplify_add(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
     const left = try expr.left.simplify(allocator);
     const right = try expr.right.simplify(allocator);
 
@@ -30,7 +30,7 @@ pub fn simplifyAdd(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
     });
 }
 
-pub fn simplifyMult(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
+pub fn simplify_mult(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
     const left = try expr.left.simplify(allocator);
     const right = try expr.right.simplify(allocator);
 
@@ -62,7 +62,7 @@ pub fn simplifyMult(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node 
     });
 }
 
-pub fn simplifySub(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
+pub fn simplify_sub(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
     const left = try expr.left.simplify(allocator);
     const right = try expr.right.simplify(allocator);
 
@@ -84,7 +84,7 @@ pub fn simplifySub(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
     });
 }
 
-pub fn simplifyDiv(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
+pub fn simplify_div(allocator: Allocator, expr: *parser.ExprNode) !*parser.Node {
     const left = try expr.left.simplify(allocator);
     const right = try expr.right.simplify(allocator);
 

@@ -5,7 +5,7 @@ const Allocator = std.mem.Allocator;
 const Context = @import("context.zig").Context;
 const errors = @import("errors.zig");
 const logger = @import("logger.zig");
-const simplifyMod = @import("simplify.zig");
+const simplify_mod = @import("simplify.zig");
 const tokenizer = @import("tokenizer.zig");
 const TokenUtil = tokenizer.TokenUtil;
 const utils = @import("utils.zig");
@@ -60,10 +60,10 @@ pub const Node = union(NodeType) {
             .Number, .Variable => return self,
             .Expr => |*expr| {
                 const res_node = switch (expr.op) {
-                    .Add => try simplifyMod.simplifyAdd(allocator, expr),
-                    .Mult => try simplifyMod.simplifyMult(allocator, expr),
-                    .Sub => try simplifyMod.simplifySub(allocator, expr),
-                    .Div => try simplifyMod.simplifyDiv(allocator, expr),
+                    .Add => try simplify_mod.simplify_add(allocator, expr),
+                    .Mult => try simplify_mod.simplify_mult(allocator, expr),
+                    .Sub => try simplify_mod.simplify_sub(allocator, expr),
+                    .Div => try simplify_mod.simplify_div(allocator, expr),
                 };
 
                 return res_node;
@@ -73,34 +73,34 @@ pub const Node = union(NodeType) {
 };
 
 pub fn parse(allocator: Allocator, context: *Context, writer: *Writer) !*Node {
-    const expr = try parseImpl(allocator, context, writer);
-    return rotatePrecedence(expr);
+    const expr = try parse_impl(allocator, context, writer);
+    return rotate_precedence(expr);
 }
 
-fn rotatePrecedence(node: *Node) *Node {
+fn rotate_precedence(node: *Node) *Node {
     const expr = if (node.* == .Expr) node.Expr else return node;
-    const rightNode = if (expr.right.* == .Expr) expr.right else return node;
-    const rightExpr = rightNode.Expr;
+    const right_node = if (expr.right.* == .Expr) expr.right else return node;
+    const right_expr = right_node.Expr;
 
-    if (@intFromEnum(expr.op) < @intFromEnum(rightExpr.op) or
-        (expr.op == .Sub and rightExpr.op == .Sub))
+    if (@intFromEnum(expr.op) < @intFromEnum(right_expr.op) or
+        (expr.op == .Sub and right_expr.op == .Sub))
     {
-        const childLeft = rightExpr.left;
-        node.Expr.right = childLeft;
-        rightNode.Expr.left = rotatePrecedence(node);
-        return rightNode;
+        const child_left = right_expr.left;
+        node.Expr.right = child_left;
+        right_node.Expr.left = rotate_precedence(node);
+        return right_node;
     }
 
     return node;
 }
 
-pub fn parseImpl(allocator: Allocator, context: *Context, writer: *Writer) !*Node {
+pub fn parse_impl(allocator: Allocator, context: *Context, writer: *Writer) !*Node {
     const token = try context.tokens.take();
-    const expr = switch (token.tokType) {
+    const expr = switch (token.tok_type) {
         .LParen => a: {
-            const tempExpr = try parseImpl(allocator, context, writer);
+            const temp_expr = try parse_impl(allocator, context, writer);
             try context.tokens.expectToken(.RParen);
-            break :a tempExpr;
+            break :a temp_expr;
         },
         .Number => |num| try Node.allocate(allocator, .{ .Number = num }),
         .RParen, .Operator => return context.logger.logError(errors.ParserError.UnexpectedToken, writer),
@@ -112,16 +112,16 @@ pub fn parseImpl(allocator: Allocator, context: *Context, writer: *Writer) !*Nod
         return expr;
     };
 
-    if (opTok.tokType != .Operator) {
-        context.tokens.returnToken();
+    if (opTok.tok_type != .Operator) {
+        context.tokens.return_token();
         return expr;
     }
 
-    const right = try parseImpl(allocator, context, writer);
+    const right = try parse_impl(allocator, context, writer);
 
     const node = try Node.allocate(allocator, .{
         .Expr = .{
-            .op = opTok.tokType.Operator,
+            .op = opTok.tok_type.Operator,
             .left = expr,
             .right = right,
         },

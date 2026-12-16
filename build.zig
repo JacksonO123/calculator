@@ -19,11 +19,11 @@ pub fn build(b: *std.Build) void {
 
     b.installArtifact(exe);
 
-    const runStep = b.step("run", "run debug build");
-    const runArtifact = b.addRunArtifact(exe);
-    runStep.dependOn(&runArtifact.step);
-    runArtifact.step.dependOn(b.getInstallStep());
+    const run_step = b.step("run", "run debug build");
+    const run_artifact = b.addRunArtifact(exe);
+    run_step.dependOn(&run_artifact.step);
+    run_artifact.step.dependOn(b.getInstallStep());
     if (b.args) |args| {
-        runArtifact.addArgs(args);
+        run_artifact.addArgs(args);
     }
 }

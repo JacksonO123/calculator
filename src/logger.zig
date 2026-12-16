@@ -29,30 +29,30 @@ pub const Logger = struct {
     }
 
     pub fn logError(self: *Self, err: anyerror, writer: *Writer) anyerror {
-        const errStr = @errorName(err);
-        const numSurroundingLines = 1;
-        const contextBlock = findSurroundingLines(
+        const err_str = @errorName(err);
+        const num_surrounding_lines = 1;
+        const context_block = find_surrounding_lines(
             self.code,
-            self.tokens.pos.currentLine,
-            numSurroundingLines,
+            self.tokens.pos.current_line,
+            num_surrounding_lines,
         );
-        const beforeLines = self.code[contextBlock.before.start..contextBlock.before.end];
-        const afterLines = self.code[contextBlock.after.start..contextBlock.after.end];
+        const before_lines = self.code[context_block.before.start..context_block.before.end];
+        const after_lines = self.code[context_block.after.start..context_block.after.end];
 
-        const lineBounds = findLineBounds(self.code, self.tokens.pos.currentLine);
-        const line = self.code[lineBounds.start..lineBounds.end];
+        const line_bounds = find_line_bounds(self.code, self.tokens.pos.current_line);
+        const line = self.code[line_bounds.start..line_bounds.end];
 
-        const startOffset = getStartOffset(
+        const start_offset = get_start_offset(
             self.tokens.tokens[self.tokens.pos.index].start,
             self.code,
         );
 
         try writer.writeAll("Error: ");
-        try writer.writeAll(errStr);
+        try writer.writeAll(err_str);
         try writer.writeByte('\n');
 
-        if (beforeLines.len > 0) {
-            try writer.writeAll(beforeLines);
+        if (before_lines.len > 0) {
+            try writer.writeAll(before_lines);
             try writer.writeByte('\n');
         }
 
@@ -60,13 +60,13 @@ pub const Logger = struct {
         try writer.writeByte('\n');
 
         var i: usize = 0;
-        while (i < startOffset) : (i += 1) {
+        while (i < start_offset) : (i += 1) {
             try writer.writeByte(' ');
         }
         try writer.writeAll(&[_]u8{ '^', '\n' });
 
-        if (afterLines.len > 0) {
-            try writer.writeAll(afterLines);
+        if (after_lines.len > 0) {
+            try writer.writeAll(after_lines);
             try writer.writeByte('\n');
         }
 
@@ -74,7 +74,7 @@ pub const Logger = struct {
     }
 };
 
-fn getStartOffset(loc: usize, code: []const u8) usize {
+fn get_start_offset(loc: usize, code: []const u8) usize {
     var offset: usize = 0;
 
     for (code, 0..) |char, index| {
@@ -89,67 +89,67 @@ fn getStartOffset(loc: usize, code: []const u8) usize {
     return offset;
 }
 
-fn findSurroundingLines(code: []const u8, line: usize, numSurroundingLines: usize) SurroundingBounds {
-    var surroundingBefore = numSurroundingLines;
+fn find_surrounding_lines(code: []const u8, line: usize, numSurroundingLines: usize) SurroundingBounds {
+    var surrounding_before = numSurroundingLines;
 
     if (line < numSurroundingLines) {
-        surroundingBefore = line;
+        surrounding_before = line;
     }
 
-    var currentLine: usize = 0;
-    var beforeStart: ?usize = null;
-    var beforeEnd: usize = 0;
-    var afterStart: ?usize = null;
-    var afterEnd: usize = 0;
+    var current_line: usize = 0;
+    var before_start: ?usize = null;
+    var before_end: usize = 0;
+    var after_start: ?usize = null;
+    var after_end: usize = 0;
 
     for (code, 0..) |char, index| {
         if (index == code.len - 1) {
-            afterEnd = index;
+            after_end = index;
             break;
         }
 
-        if (currentLine + surroundingBefore + 1 == line and beforeStart == null) {
-            beforeStart = index;
-        } else if (currentLine + 1 == line and char == '\n') {
-            beforeEnd = index;
-        } else if (currentLine == line + 1 and afterStart == null) {
-            afterStart = index;
-        } else if (line + numSurroundingLines == currentLine and char == '\n') {
-            afterEnd = index;
+        if (current_line + surrounding_before + 1 == line and before_start == null) {
+            before_start = index;
+        } else if (current_line + 1 == line and char == '\n') {
+            before_end = index;
+        } else if (current_line == line + 1 and after_start == null) {
+            after_start = index;
+        } else if (line + numSurroundingLines == current_line and char == '\n') {
+            after_end = index;
             break;
         }
 
-        if (char == '\n') currentLine += 1;
+        if (char == '\n') current_line += 1;
     }
 
-    if (beforeStart != null) {
-        while (code[beforeStart.?] == '\n') beforeStart = beforeStart.? + 1;
+    if (before_start != null) {
+        while (code[before_start.?] == '\n') before_start = before_start.? + 1;
     }
 
-    if (afterStart) |start| {
-        while (code[afterStart.?] == '\n') afterStart = afterStart.? + 1;
+    if (after_start) |start| {
+        while (code[after_start.?] == '\n') after_start = after_start.? + 1;
 
-        if (start + 1 == afterEnd) {
-            afterEnd = start;
+        if (start + 1 == after_end) {
+            after_end = start;
         }
     }
 
     return .{
         .before = .{
-            .start = if (beforeStart) |start| start else 0,
-            .end = beforeEnd,
+            .start = if (before_start) |start| start else 0,
+            .end = before_end,
         },
         .after = .{
-            .start = if (afterStart) |start| start else 0,
-            .end = if (afterStart == null) 0 else afterEnd,
+            .start = if (after_start) |start| start else 0,
+            .end = if (after_start == null) 0 else after_end,
         },
     };
 }
 
-fn findLineBounds(code: []const u8, line: usize) LineBounds {
+fn find_line_bounds(code: []const u8, line: usize) LineBounds {
     var start: ?usize = null;
     var end: usize = 0;
-    var currentLine: usize = 0;
+    var current_line: usize = 0;
 
     for (code, 0..) |char, index| {
         if (index == code.len - 1) {
@@ -157,7 +157,7 @@ fn findLineBounds(code: []const u8, line: usize) LineBounds {
             break;
         }
 
-        if (currentLine == line) {
+        if (current_line == line) {
             if (start == null) {
                 start = index;
             } else if (char == '\n') {
@@ -166,7 +166,7 @@ fn findLineBounds(code: []const u8, line: usize) LineBounds {
             }
         }
 
-        if (char == '\n') currentLine += 1;
+        if (char == '\n') current_line += 1;
     }
 
     return .{

@@ -67,21 +67,21 @@ const TokenType = union(TokenVariants) {
 pub const Token = struct {
     const Self = @This();
 
-    tokType: TokenType,
+    tok_type: TokenType,
     start: usize,
     end: usize,
 
     pub fn init(tokType: TokenType, pos: usize) Self {
         return .{
-            .tokType = tokType,
+            .tok_type = tokType,
             .start = pos,
             .end = pos + 1,
         };
     }
 
-    pub fn initRange(tokType: TokenType, start: usize, end: usize) Self {
+    pub fn init_range(tokType: TokenType, start: usize, end: usize) Self {
         return .{
-            .tokType = tokType,
+            .tok_type = tokType,
             .start = start,
             .end = end,
         };
@@ -89,12 +89,12 @@ pub const Token = struct {
 };
 
 pub fn tokenize(allocator: Allocator, code: []const u8, writer: *Writer) ![]Token {
-    var charUtil = CharUtil.init(code);
+    var char_util = CharUtil.init(code);
     var tokens = try std.ArrayList(Token).initCapacity(allocator, INIT_TOK_CAPACITY);
 
-    while (charUtil.hasNext()) {
-        const token = parseNextToken(&charUtil) catch |e| {
-            return charUtil.logError(e, writer);
+    while (char_util.has_next()) {
+        const token = parse_next_token(&char_util) catch |e| {
+            return char_util.log_error(e, writer);
         };
         if (token) |t| {
             try tokens.append(allocator, t);
@@ -104,9 +104,9 @@ pub fn tokenize(allocator: Allocator, code: []const u8, writer: *Writer) ![]Toke
     return tokens.items;
 }
 
-fn parseNextToken(charUtil: *CharUtil) TokenizeError!?Token {
-    const pos = charUtil.index;
-    const char = try charUtil.take();
+fn parse_next_token(char_util: *CharUtil) TokenizeError!?Token {
+    const pos = char_util.index;
+    const char = try char_util.take();
     return switch (char) {
         ' ' => null,
         '\n' => Token.init(.{ .NewLine = {} }, pos),
@@ -116,10 +116,10 @@ fn parseNextToken(charUtil: *CharUtil) TokenizeError!?Token {
         '*' => Token.init(.{ .Operator = .Mult }, pos),
         '/' => Token.init(.{ .Operator = .Div }, pos),
         '-' => {
-            const next = try charUtil.peak();
+            const next = try char_util.peak();
             if (std.ascii.isDigit(next)) {
-                const data = try parseNumber(charUtil);
-                return Token.initRange(.{
+                const data = try parseNumber(char_util);
+                return Token.init_range(.{
                     .Number = -data.value,
                 }, pos, pos + data.length - 1);
             }
@@ -130,23 +130,23 @@ fn parseNextToken(charUtil: *CharUtil) TokenizeError!?Token {
         },
         else => {
             if (std.ascii.isDigit(char)) {
-                charUtil.returnChar();
-                const data = try parseNumber(charUtil);
-                return Token.initRange(.{
+                char_util.returnChar();
+                const data = try parseNumber(char_util);
+                return Token.init_range(.{
                     .Number = data.value,
                 }, pos, pos + data.length - 1);
             }
 
             if (std.ascii.isAlphabetic(char)) {
                 var current = char;
-                const start = charUtil.index - 1;
+                const start = char_util.index - 1;
                 while (std.ascii.isAlphabetic(current)) {
-                    current = try charUtil.take();
+                    current = try char_util.take();
                 }
 
-                const end = charUtil.index - 1;
-                const chars = charUtil.chars[start..end];
-                return Token.initRange(.{ .Variable = chars }, start, end);
+                const end = char_util.index - 1;
+                const chars = char_util.chars[start..end];
+                return Token.init_range(.{ .Variable = chars }, start, end);
             }
 
             return TokenizeError.UnexpectedCharacter;
@@ -164,16 +164,16 @@ fn parseNumber(charUtil: *CharUtil) !ParsedNumber {
     var length: usize = 0;
 
     var char = try charUtil.take();
-    var foundPeriod = false;
+    var found_period = false;
     while (std.ascii.isDigit(char) or char == '.') {
         if (char == '.') {
-            if (foundPeriod) return TokenizeError.NumberHasTwoPeriods;
-            foundPeriod = true;
+            if (found_period) return TokenizeError.NumberHasTwoPeriods;
+            found_period = true;
         }
 
-        const charData = char - '0';
+        const char_data = char - '0';
         data *= 10;
-        data += charData;
+        data += char_data;
         length += 1;
 
         char = try charUtil.take();
@@ -204,7 +204,7 @@ const CharUtil = struct {
         return self.chars[self.index..];
     }
 
-    pub fn hasNext(self: Self) bool {
+    pub fn has_next(self: Self) bool {
         return self.index < self.chars.len;
     }
 
@@ -242,22 +242,22 @@ const CharUtil = struct {
         return self.chars;
     }
 
-    pub fn logError(self: *Self, err: TokenizeError, writer: *Writer) TokenizeError {
-        const errStr = tokenizeErrorToString(err);
+    pub fn log_error(self: *Self, err: TokenizeError, writer: *Writer) TokenizeError {
+        const err_str = tokenizeErrorToString(err);
 
         const index = self.index - 1;
-        const bounds = getLineBounds(self.chars, index);
-        const charIndex = index - bounds.start;
+        const bounds = get_line_bounds(self.chars, index);
+        const char_index = index - bounds.start;
         const line = self.chars[bounds.start..bounds.end];
 
         writer.writeAll("Error: ") catch {};
-        writer.writeAll(errStr) catch {};
+        writer.writeAll(err_str) catch {};
         writer.writeAll("\n") catch {};
         writer.writeAll(line) catch {};
         writer.writeAll("\n") catch {};
 
         var i: usize = 0;
-        while (i < charIndex) : (i += 1) {
+        while (i < char_index) : (i += 1) {
             writer.writeAll(" ") catch {};
         }
 
@@ -272,36 +272,36 @@ const LineBounds = struct {
     end: usize,
 };
 
-fn getLineBounds(chars: []const u8, index: usize) LineBounds {
-    var lineStart: usize = 0;
-    var lineEnd: usize = 0;
+fn get_line_bounds(chars: []const u8, index: usize) LineBounds {
+    var line_start: usize = 0;
+    var line_end: usize = 0;
 
-    for (chars, 0..) |char, charIndex| {
+    for (chars, 0..) |char, char_index| {
         if (char == '\n') {
-            if (charIndex < index) {
-                lineStart = charIndex + 1;
+            if (char_index < index) {
+                line_start = char_index + 1;
             } else {
-                lineEnd = charIndex;
+                line_end = char_index;
 
                 return .{
-                    .start = lineStart,
-                    .end = lineEnd,
+                    .start = line_start,
+                    .end = line_end,
                 };
             }
         }
     }
 
-    if (lineEnd < lineStart) lineEnd = chars.len;
+    if (line_end < line_start) line_end = chars.len;
 
     return .{
-        .start = lineStart,
-        .end = lineEnd,
+        .start = line_start,
+        .end = line_end,
     };
 }
 
 const TokenPosition = struct {
     index: usize,
-    currentLine: usize,
+    current_line: usize,
 };
 
 pub const TokenUtil = struct {
@@ -314,7 +314,7 @@ pub const TokenUtil = struct {
         return Self{
             .pos = .{
                 .index = 0,
-                .currentLine = 0,
+                .current_line = 0,
             },
             .tokens = tokens,
         };
@@ -323,21 +323,21 @@ pub const TokenUtil = struct {
     pub fn reset(self: *Self) void {
         self.pos = .{
             .index = 0,
-            .currentLine = 0,
+            .current_line = 0,
         };
     }
 
     pub fn take(self: *Self) !Token {
-        const res = try self.takeFixed();
+        const res = try self.take_fixed();
 
-        if (res.tokType == .NewLine) {
+        if (res.tok_type == .NewLine) {
             return try self.take();
         }
 
         return res;
     }
 
-    pub fn takeFixed(self: *Self) !Token {
+    pub fn take_fixed(self: *Self) !Token {
         if (self.pos.index >= self.tokens.len) {
             self.pos.index = self.tokens.len - 1;
             return TokenError.ExpectedTokenFoundNothing;
@@ -346,14 +346,14 @@ pub const TokenUtil = struct {
         const res = self.tokens[self.pos.index];
         self.pos.index += 1;
 
-        if (res.tokType == .NewLine) {
-            self.pos.currentLine += 1;
+        if (res.tok_type == .NewLine) {
+            self.pos.current_line += 1;
         }
 
         return res;
     }
 
-    pub fn peakFixed(self: Self) !Token {
+    pub fn peak_fixed(self: Self) !Token {
         if (self.pos.index >= self.tokens.len) {
             return TokenError.ExpectedTokenFoundNothing;
         }
@@ -362,16 +362,16 @@ pub const TokenUtil = struct {
     }
 
     pub fn peak(self: *Self) !Token {
-        const res = try self.peakFixed();
+        const res = try self.peak_fixed();
 
-        if (res.tokType == .NewLine) {
+        if (res.tok_type == .NewLine) {
             self.pos.index += 1;
-            self.pos.currentLine += 1;
+            self.pos.current_line += 1;
 
             const newRes = self.peak();
 
             self.pos.index -= 1;
-            self.pos.currentLine -= 1;
+            self.pos.current_line -= 1;
 
             return newRes;
         }
@@ -379,24 +379,19 @@ pub const TokenUtil = struct {
         return res;
     }
 
-    pub fn returnToken(self: *Self) void {
+    pub fn return_token(self: *Self) void {
         self.pos.index -= 1;
-        while (self.tokens[self.pos.index].tokType == .NewLine) : (self.pos.index -= 1) {}
+        while (self.tokens[self.pos.index].tok_type == .NewLine) : (self.pos.index -= 1) {}
     }
 
-    pub fn expectToken(self: *Self, tokenType: TokenType) !void {
+    pub fn expect_token(self: *Self, tokenType: TokenType) !void {
         const token = try self.take();
-        if (std.meta.activeTag(token.tokType) != std.meta.activeTag(tokenType)) {
+        if (std.meta.activeTag(token.tok_type) != std.meta.activeTag(tokenType)) {
             return TokenError.UnexpectedToken;
         }
     }
 
-    pub fn hasNextFixed(self: Self) bool {
-        if (self.pos.index < self.tokens.len) return true;
-        return false;
-    }
-
-    pub fn hasNext(self: *Self) bool {
+    pub fn has_next(self: *Self) bool {
         _ = self.peak() catch {
             return false;
         };
