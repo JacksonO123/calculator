@@ -2,34 +2,28 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 
+const errors = @import("errors.zig");
+
 const INIT_TOK_CAPACITY = 1024;
 
-pub const TokenizeError = error{
-    NumberHasTwoPeriods,
-    ExpectedCharacterFoundNothing,
-    UnexpectedCharacter,
-};
-
-pub const TokenError = error{
-    ExpectedTokenFoundNothing,
-    UnexpectedToken,
-};
-
-fn tokenizeErrorToString(err: TokenizeError) []const u8 {
+fn tokenizeErrorToString(err: errors.TokenizeError) []const u8 {
     return switch (err) {
-        TokenizeError.NumberHasTwoPeriods => "number has two periods",
-        TokenizeError.ExpectedCharacterFoundNothing => "expected character found nothing",
-        TokenizeError.UnexpectedCharacter => "unexpected character",
+        errors.TokenizeError.NumberHasTwoPeriods => "number has two periods",
+        errors.TokenizeError.ExpectedCharacterFoundNothing => "expected character found nothing",
+        errors.TokenizeError.UnexpectedCharacter => "unexpected character",
     };
 }
 
-const TokenVariants = enum {
+const TokenVariants = enum(u8) {
     NewLine,
     LParen,
     RParen,
     Operator,
     Number,
-    Variable,
+    Identifier,
+    Prime,
+    Eq,
+    Comma,
 };
 
 pub const OperatorType = enum {
@@ -39,6 +33,7 @@ pub const OperatorType = enum {
     Div,
     Add,
     Sub,
+    Pow,
 
     pub fn toChar(self: Self) u8 {
         return switch (self) {
@@ -46,6 +41,7 @@ pub const OperatorType = enum {
             .Sub => '-',
             .Mult => '*',
             .Div => '/',
+            .Pow => '^',
         };
     }
 
@@ -60,7 +56,10 @@ const TokenType = union(TokenVariants) {
     RParen,
     Operator: OperatorType,
     Number: i64,
-    Variable: []const u8,
+    Identifier: []const u8,
+    Prime,
+    Eq,
+    Comma,
 };
 
 pub const Token = struct {
@@ -103,7 +102,7 @@ pub fn tokenize(allocator: Allocator, code: []const u8, writer: *Writer) ![]Toke
     return tokens.items;
 }
 
-fn parse_next_token(char_util: *CharUtil) TokenizeError!?Token {
+fn parse_next_token(char_util: *CharUtil) errors.TokenizeError!?Token {
     const pos = char_util.index;
     const char = try char_util.take();
     return switch (char) {
@@ -114,6 +113,9 @@ fn parse_next_token(char_util: *CharUtil) TokenizeError!?Token {
         '+' => Token.init(.{ .Operator = .Add }, pos),
         '*' => Token.init(.{ .Operator = .Mult }, pos),
         '/' => Token.init(.{ .Operator = .Div }, pos),
+        '^' => Token.init(.{ .Operator = .Pow }, pos),
+        '\'' => Token.init(.{ .Prime = {} }, pos),
+        '=' => Token.init(.{ .Eq = {} }, pos),
         '-' => {
             const next = try char_util.peak();
             if (std.ascii.isDigit(next)) {
@@ -129,7 +131,7 @@ fn parse_next_token(char_util: *CharUtil) TokenizeError!?Token {
         },
         else => {
             if (std.ascii.isDigit(char)) {
-                char_util.returnChar();
+                char_util.return_char();
                 const data = try parseNumber(char_util);
                 return Token.init_range(.{
                     .Number = data.value,
@@ -139,16 +141,21 @@ fn parse_next_token(char_util: *CharUtil) TokenizeError!?Token {
             if (std.ascii.isAlphabetic(char)) {
                 var current = char;
                 const start = char_util.index - 1;
-                while (std.ascii.isAlphabetic(current)) {
-                    current = try char_util.take();
+
+                a: {
+                    while (std.ascii.isAlphabetic(current)) {
+                        if (!char_util.has_next()) break :a;
+                        current = try char_util.take();
+                    }
+                    char_util.return_char();
                 }
 
-                const end = char_util.index - 1;
+                const end = char_util.index;
                 const chars = char_util.chars[start..end];
-                return Token.init_range(.{ .Variable = chars }, start, end);
+                return Token.init_range(.{ .Identifier = chars }, start, end);
             }
 
-            return TokenizeError.UnexpectedCharacter;
+            return errors.TokenizeError.UnexpectedCharacter;
         },
     };
 }
@@ -166,7 +173,7 @@ fn parseNumber(charUtil: *CharUtil) !ParsedNumber {
     var found_period = false;
     while (std.ascii.isDigit(char) or char == '.') {
         if (char == '.') {
-            if (found_period) return TokenizeError.NumberHasTwoPeriods;
+            if (found_period) return errors.TokenizeError.NumberHasTwoPeriods;
             found_period = true;
         }
 
@@ -178,7 +185,7 @@ fn parseNumber(charUtil: *CharUtil) !ParsedNumber {
         char = try charUtil.take();
     }
 
-    charUtil.returnChar();
+    charUtil.return_char();
 
     return .{
         .value = data,
@@ -209,7 +216,7 @@ const CharUtil = struct {
 
     pub fn advance(self: *Self, amount: usize) !void {
         if (self.index + amount > self.chars.len) {
-            return TokenizeError.ExpectedCharacterFoundNothing;
+            return errors.TokenizeError.ExpectedCharacterFoundNothing;
         }
 
         self.index += amount;
@@ -217,7 +224,7 @@ const CharUtil = struct {
 
     pub fn take(self: *Self) !u8 {
         if (self.index == self.chars.len) {
-            return TokenizeError.ExpectedCharacterFoundNothing;
+            return errors.TokenizeError.ExpectedCharacterFoundNothing;
         }
 
         const char = self.chars[self.index];
@@ -227,13 +234,13 @@ const CharUtil = struct {
 
     pub fn peak(self: Self) !u8 {
         if (self.index >= self.chars.len) {
-            return TokenizeError.ExpectedCharacterFoundNothing;
+            return errors.TokenizeError.ExpectedCharacterFoundNothing;
         }
 
         return self.chars[self.index];
     }
 
-    pub fn returnChar(self: *Self) void {
+    pub fn return_char(self: *Self) void {
         self.index -= 1;
     }
 
@@ -241,7 +248,7 @@ const CharUtil = struct {
         return self.chars;
     }
 
-    pub fn log_error(self: *Self, err: TokenizeError, writer: *Writer) TokenizeError {
+    pub fn log_error(self: *Self, err: errors.TokenizeError, writer: *Writer) errors.TokenizeError {
         const err_str = tokenizeErrorToString(err);
 
         const index = self.index - 1;
@@ -339,7 +346,7 @@ pub const TokenUtil = struct {
     pub fn take_fixed(self: *Self) !Token {
         if (self.pos.index >= self.tokens.len) {
             self.pos.index = self.tokens.len - 1;
-            return TokenError.ExpectedTokenFoundNothing;
+            return errors.TokenError.ExpectedTokenFoundNothing;
         }
 
         const res = self.tokens[self.pos.index];
@@ -354,7 +361,7 @@ pub const TokenUtil = struct {
 
     pub fn peak_fixed(self: Self) !Token {
         if (self.pos.index >= self.tokens.len) {
-            return TokenError.ExpectedTokenFoundNothing;
+            return errors.TokenError.ExpectedTokenFoundNothing;
         }
 
         return self.tokens[self.pos.index];
@@ -386,7 +393,7 @@ pub const TokenUtil = struct {
     pub fn expect_token(self: *Self, tokenType: TokenType) !void {
         const token = try self.take();
         if (std.meta.activeTag(token.tok_type) != std.meta.activeTag(tokenType)) {
-            return TokenError.UnexpectedToken;
+            return errors.TokenError.UnexpectedToken;
         }
     }
 
@@ -396,5 +403,9 @@ pub const TokenUtil = struct {
         };
 
         return true;
+    }
+
+    pub fn reset_to(self: *Self, pos: TokenPosition) void {
+        self.pos = pos;
     }
 };

@@ -30,16 +30,34 @@ pub fn main(init: std.process.Init) !void {
     var token_util = TokenUtil.init(tokens);
     var logger_util = log_mod.Logger.init(&token_util, code);
 
-    var context = Context.init(&token_util, &logger_util);
+    const allocator = init.arena.allocator();
 
-    const tree = try parser.parse(init.arena.allocator(), &context, writer);
-    const simple = try tree.simplify(init.arena.allocator());
+    var context = try Context.init(allocator, &token_util, &logger_util, code);
+    defer context.deinit(allocator);
 
-    try tree.write(writer);
+    const statements = try parser.parse(allocator, &context, writer);
+    defer context.deinit_statements(statements);
+
+    var value_it = context.function_registry.functions.valueIterator();
+    while (value_it.next()) |func| {
+        try func.write(writer);
+        try writer.writeByte('\n');
+    }
+
+    try writer.writeAll("-------------\n");
+
+    for (statements) |statement| {
+        try statement.write(writer);
+    }
+
+    // const simple = try tree.derive(allocator, &context);
+    // defer context.deinitTree(simple);
+
+    // try tree.write(writer);
     try writer.writeAll("\n");
 
-    try simple.write(writer);
-    try writer.writeAll("\n");
+    // try simple.write(writer);
+    // try writer.writeAll("\n");
     try writer.flush();
 }
 

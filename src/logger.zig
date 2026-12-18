@@ -27,7 +27,7 @@ pub const Logger = struct {
         };
     }
 
-    pub fn log_error(self: *Self, err: anyerror, writer: *Writer) anyerror {
+    pub fn log_error(self: *Self, comptime err: anyerror, writer: *Writer) !void {
         const err_str = @errorName(err);
         const num_surrounding_lines = 1;
         const context_block = find_surrounding_lines(
@@ -68,8 +68,6 @@ pub const Logger = struct {
             try writer.writeAll(after_lines);
             try writer.writeByte('\n');
         }
-
-        return err;
     }
 };
 
