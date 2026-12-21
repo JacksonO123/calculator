@@ -3,9 +3,12 @@ const Writer = std.Io.Writer;
 const Allocator = std.mem.Allocator;
 
 const AstStatement = @import("ast.zig").AstStatement;
+const BaseCondition = @import("ast.zig").BaseCondition;
 const Context = @import("context.zig").Context;
+const Derivative = @import("node.zig").Derivative;
 const errors = @import("errors.zig");
 const FunctionInfo = @import("ast.zig").FunctionInfo;
+const Intrinsic = @import("intrinsics.zig").Intrinsic;
 const logger = @import("logger.zig");
 const Node = @import("node.zig").Node;
 const ParamDef = @import("ast.zig").ParamDef;
@@ -13,11 +16,22 @@ const simplify_mod = @import("simplify.zig");
 const tokenizer = @import("tokenizer.zig");
 const TokenUtil = tokenizer.TokenUtil;
 
-pub fn parse(allocator: Allocator, context: *Context, writer: *Writer) ![]AstStatement {
+pub fn parse(
+    allocator: Allocator,
+    context: *Context,
+    writer: *Writer,
+) ![]AstStatement {
     var lines: std.ArrayList(AstStatement) = .empty;
 
     while (context.tokens.has_next()) {
         const statement_or_null = try parse_statement(allocator, context, writer);
+
+        if (context.tokens.pos.index < context.tokens.tokens.len and
+            (try context.tokens.peak_fixed()).tok_type != .NewLine)
+        {
+            return error.UnexpectedToken;
+        }
+
         if (statement_or_null) |statement| {
             try lines.append(allocator, statement);
         }
@@ -26,10 +40,20 @@ pub fn parse(allocator: Allocator, context: *Context, writer: *Writer) ![]AstSta
     return lines.items;
 }
 
-pub fn parse_statement(allocator: Allocator, context: *Context, writer: *Writer) !?AstStatement {
-    if (try looks_like_function(context)) {
-        const func_info = try parse_fn(allocator, context, writer);
+pub fn parse_statement(
+    allocator: Allocator,
+    context: *Context,
+    writer: *Writer,
+) !?AstStatement {
+    if (looks_like_function(context.tokens.*)) {
+        const func_info = try parse_fn_def(allocator, context, writer);
+        if (Intrinsic.lookup(func_info.name) != null) {
+            return error.ReservedIntrinsicName;
+        }
+
+        if (context.function_registry.functions.contains(func_info.name)) return error.DuplicateFunction;
         try context.function_registry.functions.put(func_info.name, func_info);
+
         return null;
     } else {
         const node = try parse_expr(allocator, context, writer);
@@ -37,26 +61,36 @@ pub fn parse_statement(allocator: Allocator, context: *Context, writer: *Writer)
     }
 }
 
-fn parse_fn(allocator: Allocator, context: *Context, writer: *Writer) !FunctionInfo {
+fn parse_fn_def(
+    allocator: Allocator,
+    context: *Context,
+    writer: *Writer,
+) !FunctionInfo {
     const name_token = try context.tokens.take();
     try context.tokens.expect_token(.LParen);
 
     var param_list: std.ArrayList(ParamDef) = .empty;
 
-    var current = try context.tokens.take();
-    while (current.tok_type != .RParen) {
-        try param_list.append(allocator, .{ .name = context.token_to_str(current) });
-
-        const next = try context.tokens.take();
-        if (next.tok_type == .RParen) {
-            break;
+    const tokens = context.tokens;
+    while ((try tokens.peak()).tok_type != .RParen) {
+        if (param_list.items.len != 0) {
+            try tokens.expect_token(.Comma);
         }
 
-        current = try context.tokens.take();
+        const name = (try tokens.take()).tok_type;
+        if (name != .Identifier) return error.ExpectedIdentifierForParamName;
+
+        for (param_list.items) |param| {
+            if (std.mem.eql(u8, param.name, name.Identifier)) {
+                return error.DuplicateParameter;
+            }
+        }
+        try param_list.append(allocator, .{ .name = name.Identifier });
     }
+    try tokens.expect_token(.RParen);
 
-    _ = try context.tokens.take();
-
+    const base_conditions = try parse_base_conditions(allocator, context, writer);
+    try tokens.expect_token(.Eq);
     const func_node = try parse_expr(allocator, context, writer);
     const func_name = context.token_to_str(name_token);
 
@@ -64,141 +98,224 @@ fn parse_fn(allocator: Allocator, context: *Context, writer: *Writer) !FunctionI
         .name = func_name,
         .params = param_list.items,
         .expr = func_node,
+        .base_conditions = base_conditions,
     };
     return info;
 }
+
+fn parse_base_conditions(
+    allocator: Allocator,
+    context: *Context,
+    writer: *Writer,
+) ![]BaseCondition {
+    const tokens = context.tokens;
+    if ((try tokens.peak()).tok_type != .LBrace) {
+        return &.{};
+    }
+    try tokens.expect_token(.LBrace);
+
+    var conditions: std.ArrayList(BaseCondition) = .empty;
+    try conditions.append(allocator, try parse_base_condition(allocator, context, writer));
+    while ((try tokens.peak()).tok_type == .Comma) {
+        try tokens.expect_token(.Comma);
+        try conditions.append(allocator, try parse_base_condition(allocator, context, writer));
+    }
+
+    try tokens.expect_token(.RBrace);
+    return conditions.items;
+}
+
+fn parse_base_condition(
+    allocator: Allocator,
+    context: *Context,
+    writer: *Writer,
+) !BaseCondition {
+    const tokens = context.tokens;
+    var matches: std.ArrayList(BaseCondition.Match) = .empty;
+    try matches.append(allocator, try parse_base_match(allocator, context, writer));
+    while ((try tokens.peak()).tok_type == .Comma) {
+        try tokens.expect_token(.Comma);
+        try matches.append(allocator, try parse_base_match(allocator, context, writer));
+    }
+
+    try tokens.expect_token(.Colon);
+
+    return .{
+        .matches = matches.items,
+        .res_expr = try parse_expr(allocator, context, writer),
+    };
+}
+
+fn parse_base_match(
+    allocator: Allocator,
+    context: *Context,
+    writer: *Writer,
+) !BaseCondition.Match {
+    const name = (try context.tokens.take()).tok_type;
+    if (name != .Identifier) return error.ExpectedIdentifierForBaseCondition;
+    try context.tokens.expect_token(.Eq);
+    return .{
+        .ident = name.Identifier,
+        .input_expr = try parse_expr(allocator, context, writer),
+    };
+}
+
+/// weakest to strongest
+const Precedence = enum {
+    additive,
+    multiplicative,
+    exponentiation,
+
+    fn of(op: tokenizer.OperatorType) Precedence {
+        return switch (op) {
+            .Add, .Sub => .additive,
+            .Mult, .Div => .multiplicative,
+            .Pow => .exponentiation,
+        };
+    }
+
+    fn right_operand(self: Precedence) Precedence {
+        return switch (self) {
+            .additive => .multiplicative,
+            .multiplicative => .exponentiation,
+            // Powers associate to the right, so another power can follow.
+            .exponentiation => .exponentiation,
+        };
+    }
+};
 
 pub fn parse_expr(
     allocator: Allocator,
     context: *Context,
     writer: *Writer,
 ) errors.ParserError!*Node {
-    const expr = try parse_expr_impl(allocator, context, writer);
-    return rotate_precedence(expr);
+    return parse_precedence(allocator, context, writer, .additive);
 }
 
-pub fn parse_expr_impl(
+fn parse_precedence(
     allocator: Allocator,
     context: *Context,
     writer: *Writer,
+    minimum: Precedence,
 ) errors.ParserError!*Node {
     const token = try context.tokens.take();
-    const expr = switch (token.tok_type) {
+    var expr = switch (token.tok_type) {
         .LParen => a: {
             const temp_expr = try parse_expr(allocator, context, writer);
             try context.tokens.expect_token(.RParen);
             break :a temp_expr;
         },
-        .Number => |num| try context.node_allocator.new_node(.{ .Number = num }),
-        .RParen, .Operator => {
+        .Number => |num| try context.node_allocator.new_node(.from(.{ .Number = num })),
+        .Operator => |op| a: {
+            if (op != .Sub) return error.UnexpectedToken;
+            const operand = try parse_precedence(allocator, context, writer, .exponentiation);
+            if (operand.variant == .Number) {
+                operand.variant.Number = -operand.variant.Number;
+                break :a operand;
+            }
+            break :a try context.node_allocator.new_node(.from(.{
+                .Expr = .{
+                    .op = .Sub,
+                    .left = try context.node_allocator.new_node(.from(.{ .Number = 0 })),
+                    .right = operand,
+                },
+            }));
+        },
+        .RParen => {
             try context.logger.log_error(errors.ParserError.UnexpectedToken, writer);
             return errors.ParserError.UnexpectedToken;
         },
         .Identifier => |chars| a: {
-            const next = try context.tokens.peak();
-            if (next.tok_type == .LParen) {
-                context.tokens.return_token();
-                break :a try parse_func_call(allocator, context, writer);
-            }
+            if (context.tokens.peak_fixed()) |next| {
+                if (next.tok_type == .LParen or next.tok_type == .Prime)
+                    break :a try parse_func_call(allocator, context, writer, chars);
+            } else |_| {}
 
-            break :a try context.node_allocator.new_node(.{ .Identifier = chars });
+            break :a try context.node_allocator.new_node(.from(.{ .Identifier = chars }));
         },
         .NewLine => unreachable,
         .Eq => return errors.ParserError.UnexpectedEqInExpr,
         .Prime => return errors.ParserError.UnexpectedPrimeInExpr,
         .Comma => return errors.ParserError.UnexpectedCommaInExpr,
+        .LBrace => return errors.ParserError.UnexpectedBraceInExpr,
+        .RBrace => return errors.ParserError.UnexpectedBraceInExpr,
+        .Colon => return errors.ParserError.UnexpectedColonInExpr,
     };
 
-    const op_tok = context.tokens.take() catch {
-        return expr;
-    };
+    while (context.tokens.peak_fixed()) |next| {
+        if (next.tok_type != .Operator) break;
 
-    if (op_tok.tok_type != .Operator) {
-        context.tokens.return_token();
-        return expr;
-    }
+        const op = next.tok_type.Operator;
+        const precedence = Precedence.of(op);
 
-    const right = try parse_expr(allocator, context, writer);
+        if (@intFromEnum(precedence) < @intFromEnum(minimum)) break;
+        _ = try context.tokens.take();
 
-    const node = try context.node_allocator.new_node(.{
-        .Expr = .{
-            .op = op_tok.tok_type.Operator,
-            .left = expr,
-            .right = right,
-        },
-    });
+        const right = try parse_precedence(allocator, context, writer, precedence.right_operand());
+        expr = try context.node_allocator.new_node(.from(.{
+            .Expr = .{
+                .op = op,
+                .left = expr,
+                .right = right,
+            },
+        }));
+    } else |_| {}
 
-    return node;
+    return expr;
 }
 
-fn parse_func_call(allocator: Allocator, context: *Context, writer: *Writer) !*Node {
+fn parse_func_call(allocator: Allocator, context: *Context, writer: *Writer, name: []const u8) !*Node {
     var params: std.ArrayList(*Node) = .empty;
 
-    const name_tok = try context.tokens.take();
+    var derivatives: std.ArrayList(Derivative) = .empty;
+    const tokens = context.tokens;
+    while ((try tokens.peak_fixed()).tok_type == .Prime) {
+        _ = try tokens.take_fixed();
+        const variable = if ((try tokens.peak_fixed()).tok_type == .Identifier)
+            (try tokens.take_fixed()).tok_type.Identifier
+        else
+            null;
+        try derivatives.append(allocator, .{ .variable = variable });
+    }
+    if ((try tokens.peak_fixed()).tok_type != .LParen) return error.UnexpectedToken;
     try context.tokens.expect_token(.LParen);
     while ((try context.tokens.peak()).tok_type != .RParen) {
+        if (params.items.len != 0) try context.tokens.expect_token(.Comma);
         const param = try parse_expr(allocator, context, writer);
         try params.append(allocator, param);
     }
 
-    return try context.node_allocator.new_node(.{
+    try context.tokens.expect_token(.RParen);
+
+    return try context.node_allocator.new_node(.from(.{
         .FuncCall = .{
-            .name = context.token_to_str(name_tok),
+            .target = .{ .unresolved = name },
+            .derivatives = derivatives.items,
             .params = params.items,
         },
-    });
+    }));
 }
 
-fn rotate_precedence(node: *Node) *Node {
-    const expr = if (node.* == .Expr) node.Expr else return node;
-    const right_node = if (expr.right.* == .Expr) expr.right else return node;
-    const right_expr = right_node.Expr;
+fn looks_like_function(tokens: TokenUtil) bool {
+    var tokens_copy = tokens;
 
-    if (@intFromEnum(expr.op) < @intFromEnum(right_expr.op) or
-        (expr.op == .Sub and right_expr.op == .Sub))
-    {
-        const child_left = right_expr.left;
-        node.Expr.right = child_left;
-        right_node.Expr.left = rotate_precedence(node);
-        return right_node;
-    }
-
-    return node;
-}
-
-fn looks_like_function(context: *Context) !bool {
-    const pos = context.tokens.pos;
-    defer context.tokens.reset_to(pos);
-
-    const first = try context.tokens.take();
-    const second = try context.tokens.take();
-
-    if (first.tok_type != .Identifier or second.tok_type != .LParen) {
+    const first = tokens_copy.take() catch return false;
+    if (first.tok_type != .Identifier) {
         return false;
     }
 
-    var current = try context.tokens.take();
-    while (current.tok_type != .RParen) {
-        if (current.tok_type != .Identifier) {
-            return false;
-        }
+    tokens_copy.expect_token(.LParen) catch return false;
 
-        const next = try context.tokens.take();
-        if (next.tok_type == .RParen) {
-            break;
+    var depth: usize = 1;
+    while (depth > 0) {
+        const tok = tokens_copy.take() catch return false;
+        switch (tok.tok_type) {
+            .LParen => depth += 1,
+            .RParen => depth -= 1,
+            else => {},
         }
-
-        if (next.tok_type != .Comma) {
-            return false;
-        }
-
-        current = try context.tokens.take();
     }
 
-    const maybe_eq = try context.tokens.take();
-    if (maybe_eq.tok_type == .Eq) {
-        return true;
-    }
-
-    return false;
+    const next = tokens_copy.peak_fixed() catch return false;
+    return next.tok_type == .Eq or next.tok_type == .LBrace;
 }

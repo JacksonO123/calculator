@@ -8,7 +8,7 @@ const INIT_TOK_CAPACITY = 1024;
 
 fn tokenizeErrorToString(err: errors.TokenizeError) []const u8 {
     return switch (err) {
-        errors.TokenizeError.NumberHasTwoPeriods => "number has two periods",
+        error.NumberOutOfRange => "number out of range",
         errors.TokenizeError.ExpectedCharacterFoundNothing => "expected character found nothing",
         errors.TokenizeError.UnexpectedCharacter => "unexpected character",
     };
@@ -24,16 +24,19 @@ const TokenVariants = enum(u8) {
     Prime,
     Eq,
     Comma,
+    Colon,
+    LBrace,
+    RBrace,
 };
 
-pub const OperatorType = enum {
+pub const OperatorType = enum(u8) {
     const Self = @This();
 
-    Mult,
-    Div,
-    Add,
-    Sub,
-    Pow,
+    Pow = 0,
+    Mult = 1,
+    Div = 2,
+    Add = 3,
+    Sub = 4,
 
     pub fn toChar(self: Self) u8 {
         return switch (self) {
@@ -60,6 +63,9 @@ const TokenType = union(TokenVariants) {
     Prime,
     Eq,
     Comma,
+    Colon,
+    LBrace,
+    RBrace,
 };
 
 pub const Token = struct {
@@ -106,7 +112,7 @@ fn parse_next_token(char_util: *CharUtil) errors.TokenizeError!?Token {
     const pos = char_util.index;
     const char = try char_util.take();
     return switch (char) {
-        ' ' => null,
+        ' ', '\t', '\r' => null,
         '\n' => Token.init(.{ .NewLine = {} }, pos),
         '(' => Token.init(.{ .LParen = {} }, pos),
         ')' => Token.init(.{ .RParen = {} }, pos),
@@ -115,27 +121,17 @@ fn parse_next_token(char_util: *CharUtil) errors.TokenizeError!?Token {
         '/' => Token.init(.{ .Operator = .Div }, pos),
         '^' => Token.init(.{ .Operator = .Pow }, pos),
         '\'' => Token.init(.{ .Prime = {} }, pos),
+        ',' => Token.init(.{ .Comma = {} }, pos),
         '=' => Token.init(.{ .Eq = {} }, pos),
-        '-' => {
-            const next = try char_util.peak();
-            if (std.ascii.isDigit(next)) {
-                const data = try parseNumber(char_util);
-                return Token.init_range(.{
-                    .Number = -data.value,
-                }, pos, pos + data.length - 1);
-            }
-
-            return Token.init(.{
-                .Operator = .Sub,
-            }, pos);
-        },
+        ':' => Token.init(.{ .Colon = {} }, pos),
+        '{' => Token.init(.{ .LBrace = {} }, pos),
+        '}' => Token.init(.{ .RBrace = {} }, pos),
+        '-' => Token.init(.{ .Operator = .Sub }, pos),
         else => {
             if (std.ascii.isDigit(char)) {
-                char_util.return_char();
-                const data = try parseNumber(char_util);
-                return Token.init_range(.{
-                    .Number = data.value,
-                }, pos, pos + data.length - 1);
+                while (char_util.has_next() and std.ascii.isDigit(try char_util.peak())) char_util.index += 1;
+                const n = std.fmt.parseInt(i64, char_util.chars[pos..char_util.index], 10) catch return error.NumberOutOfRange;
+                return Token.init_range(.{ .Number = n }, pos, char_util.index);
             }
 
             if (std.ascii.isAlphabetic(char)) {
@@ -157,39 +153,6 @@ fn parse_next_token(char_util: *CharUtil) errors.TokenizeError!?Token {
 
             return errors.TokenizeError.UnexpectedCharacter;
         },
-    };
-}
-
-const ParsedNumber = struct {
-    value: i64,
-    length: usize,
-};
-
-fn parseNumber(charUtil: *CharUtil) !ParsedNumber {
-    var data: i64 = 0;
-    var length: usize = 0;
-
-    var char = try charUtil.take();
-    var found_period = false;
-    while (std.ascii.isDigit(char) or char == '.') {
-        if (char == '.') {
-            if (found_period) return errors.TokenizeError.NumberHasTwoPeriods;
-            found_period = true;
-        }
-
-        const char_data = char - '0';
-        data *= 10;
-        data += char_data;
-        length += 1;
-
-        char = try charUtil.take();
-    }
-
-    charUtil.return_char();
-
-    return .{
-        .value = data,
-        .length = length,
     };
 }
 
@@ -345,7 +308,6 @@ pub const TokenUtil = struct {
 
     pub fn take_fixed(self: *Self) !Token {
         if (self.pos.index >= self.tokens.len) {
-            self.pos.index = self.tokens.len - 1;
             return errors.TokenError.ExpectedTokenFoundNothing;
         }
 

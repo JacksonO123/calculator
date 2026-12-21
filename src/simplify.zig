@@ -14,36 +14,36 @@ pub fn simplify_add(
     const left = try expr.left.simplify(allocator, context);
     const right = try expr.right.simplify(allocator, context);
 
-    if (left.* == .Number) {
-        if (right.* == .Number) {
-            return try context.node_allocator.new_node(
-                .{ .Number = left.Number + right.Number },
+    if (left.variant == .Number) {
+        if (right.variant == .Number) {
+            return try context.node_allocator.new_variant(
+                .{ .Number = left.variant.Number + right.variant.Number },
             );
-        } else if (left.Number == 0) {
+        } else if (left.variant.Number == 0) {
             return right;
         }
 
-        if (right.* == .Expr and right.Expr.op == .Add) {
-            if (right.Expr.left.* == .Number) {
-                const new_left = try context.node_allocator.new_node(.{
-                    .Number = left.Number + right.Expr.left.Number,
+        if (right.variant == .Expr and right.variant.Expr.op == .Add) {
+            if (right.variant.Expr.left.variant == .Number) {
+                const new_left = try context.node_allocator.new_variant(.{
+                    .Number = left.variant.Number + right.variant.Expr.left.variant.Number,
                 });
-                const new_reorder = try context.node_allocator.new_node(.{
+                const new_reorder = try context.node_allocator.new_variant(.{
                     .Expr = .{
                         .left = new_left,
-                        .right = try context.cloneTree(right.Expr.right),
+                        .right = try context.clone_tree(right.variant.Expr.right),
                         .op = .Add,
                     },
                 });
                 return new_reorder;
-            } else if (right.Expr.right.* == .Number) {
-                const new_left = try context.node_allocator.new_node(.{
-                    .Number = left.Number + right.Expr.right.Number,
+            } else if (right.variant.Expr.right.variant == .Number) {
+                const new_left = try context.node_allocator.new_variant(.{
+                    .Number = left.variant.Number + right.variant.Expr.right.variant.Number,
                 });
-                const new_reorder = try context.node_allocator.new_node(.{
+                const new_reorder = try context.node_allocator.new_variant(.{
                     .Expr = .{
                         .left = new_left,
-                        .right = try context.cloneTree(right.Expr.left),
+                        .right = try context.clone_tree(right.variant.Expr.left),
                         .op = .Add,
                     },
                 });
@@ -52,11 +52,11 @@ pub fn simplify_add(
         }
     }
 
-    if (right.* == .Number and right.Number == 0) {
+    if (right.variant == .Number and right.variant.Number == 0) {
         return left;
     }
 
-    return try context.node_allocator.new_node(.{
+    return try context.node_allocator.new_variant(.{
         .Expr = .{
             .left = left,
             .right = right,
@@ -73,25 +73,27 @@ pub fn simplify_mult(
     const left = try expr.left.simplify(allocator, context);
     const right = try expr.right.simplify(allocator, context);
 
-    if (left.* == .Number) {
-        if (right.* == .Number) {
-            return try context.node_allocator.new_node(.{ .Number = left.Number * right.Number });
-        } else if (left.Number == 0) {
-            return try context.node_allocator.new_node(.{ .Number = 0 });
-        } else if (left.Number == 1) {
+    if (left.variant == .Number) {
+        if (right.variant == .Number) {
+            return try context.node_allocator.new_variant(.{
+                .Number = left.variant.Number * right.variant.Number,
+            });
+        } else if (left.variant.Number == 0) {
+            return try context.node_allocator.new_variant(.{ .Number = 0 });
+        } else if (left.variant.Number == 1) {
             return right;
         }
     }
 
-    if (right.* == .Number) {
-        if (right.Number == 0) {
-            return try context.node_allocator.new_node(.{ .Number = 0 });
-        } else if (right.Number == 1) {
+    if (right.variant == .Number) {
+        if (right.variant.Number == 0) {
+            return try context.node_allocator.new_variant(.{ .Number = 0 });
+        } else if (right.variant.Number == 1) {
             return left;
         }
     }
 
-    return try context.node_allocator.new_node(.{
+    return try context.node_allocator.new_variant(.{
         .Expr = .{
             .left = left,
             .right = right,
@@ -108,13 +110,13 @@ pub fn simplify_sub(
     const left = try expr.left.simplify(allocator, context);
     const right = try expr.right.simplify(allocator, context);
 
-    if (left.* == .Number and right.* == .Number) {
-        return try context.node_allocator.new_node(.{ .Number = left.Number - right.Number });
-    } else if (right.* == .Number and right.Number == 0) {
+    if (left.variant == .Number and right.variant == .Number) {
+        return try context.node_allocator.new_variant(.{ .Number = left.variant.Number - right.variant.Number });
+    } else if (right.variant == .Number and right.variant.Number == 0) {
         return left;
     }
 
-    return try context.node_allocator.new_node(.{
+    return try context.node_allocator.new_variant(.{
         .Expr = .{
             .left = left,
             .right = right,
@@ -131,32 +133,32 @@ pub fn simplify_div(
     const left = try expr.left.simplify(allocator, context);
     const right = try expr.right.simplify(allocator, context);
 
-    if (left.* == .Number and right.* == .Number) {
-        if (right.Number == 0) {
+    if (left.variant == .Number and right.variant == .Number) {
+        if (right.variant.Number == 0) {
             return errors.ParserError.DivideByZero;
         }
-        if (@mod(left.Number, right.Number) == 0) {
-            return try context.node_allocator.new_node(
-                .{ .Number = @divTrunc(left.Number, right.Number) },
+        if (@mod(left.variant.Number, right.variant.Number) == 0) {
+            return try context.node_allocator.new_variant(
+                .{ .Number = @divTrunc(left.variant.Number, right.variant.Number) },
             );
         }
 
-        const g = std.math.gcd(@abs(left.Number), @abs(right.Number));
+        const g = std.math.gcd(@abs(left.variant.Number), @abs(right.variant.Number));
         if (g > 1) {
-            return try context.node_allocator.new_node(.{
+            return try context.node_allocator.new_variant(.{
                 .Expr = .{
-                    .left = try context.node_allocator.new_node(
-                        .{ .Number = @divTrunc(left.Number, @as(i64, @intCast(g))) },
+                    .left = try context.node_allocator.new_variant(
+                        .{ .Number = @divTrunc(left.variant.Number, @as(i64, @intCast(g))) },
                     ),
-                    .right = try context.node_allocator.new_node(
-                        .{ .Number = @divTrunc(right.Number, @as(i64, @intCast(g))) },
+                    .right = try context.node_allocator.new_variant(
+                        .{ .Number = @divTrunc(right.variant.Number, @as(i64, @intCast(g))) },
                     ),
                     .op = .Div,
                 },
             });
         }
 
-        return try context.node_allocator.new_node(.{
+        return try context.node_allocator.new_variant(.{
             .Expr = .{
                 .left = left,
                 .right = right,
@@ -165,44 +167,12 @@ pub fn simplify_div(
         });
     }
 
-    if (left.* == .Number) {
-        if (left.Number == 0) {
-            return try context.node_allocator.new_node(.{ .Number = 0 });
-        } else if (left.Number == 1) {
-            return right;
-        }
+    if (right.variant == .Number) {
+        if (right.variant.Number == 0) return error.DivideByZero;
+        if (right.variant.Number == 1) return left;
     }
 
-    if (right.* == .Number) {
-        if (right.Number == 1) {
-            return left;
-        }
-    }
-
-    if (right.* == .Expr and right.Expr.op == .Div) {
-        const new_unsimplified_left = try context.node_allocator.new_node(.{
-            .Expr = .{
-                .left = left,
-                .right = try context.cloneTree(right.Expr.left),
-                .op = .Mult,
-            },
-        });
-        defer context.deinitTree(new_unsimplified_left);
-
-        const new_left = try new_unsimplified_left.simplify(allocator, context);
-        const unsimplified_reorder = try context.node_allocator.new_node(.{
-            .Expr = .{
-                .left = new_left,
-                .right = try context.cloneTree(right.Expr.right),
-                .op = .Div,
-            },
-        });
-        defer context.deinitTree(unsimplified_reorder);
-
-        return unsimplified_reorder.simplify(allocator, context);
-    }
-
-    return try context.node_allocator.new_node(.{
+    return try context.node_allocator.new_variant(.{
         .Expr = .{
             .left = left,
             .right = right,
@@ -219,19 +189,22 @@ pub fn simplify_pow(
     const new_base = try expr.left.simplify(allocator, context);
     const new_pow = try expr.right.simplify(allocator, context);
 
-    if (new_pow.* == .Number) {
-        if (new_base.* == .Number) {
-            return try context.node_allocator.new_node(.{
-                .Number = std.math.pow(i64, new_base.Number, new_pow.Number),
+    if (new_pow.variant == .Number) {
+        if (new_pow.variant.Number == 0 and new_base.variant != .Number) {
+            return context.node_allocator.new_variant(.{ .Number = 1 });
+        }
+        if (new_base.variant == .Number and new_pow.variant.Number >= 0) {
+            return try context.node_allocator.new_variant(.{
+                .Number = std.math.pow(i64, new_base.variant.Number, new_pow.variant.Number),
             });
         }
 
-        if (new_pow.Number == 1) {
+        if (new_pow.variant.Number == 1) {
             return new_base;
         }
     }
 
-    return try context.node_allocator.new_node(.{
+    return try context.node_allocator.new_variant(.{
         .Expr = .{
             .left = new_base,
             .right = new_pow,
