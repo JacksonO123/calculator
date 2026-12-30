@@ -18,7 +18,7 @@ fn bind(variable: *Usage, other: *Usage) ScanError!void {
     variable.* = if (other.* == .unknown) .{ .link = other } else other.*;
 }
 
-pub fn unify(expected: *Usage, actual: *Usage) ScanError!void {
+pub fn unify_usages(expected: *Usage, actual: *Usage) ScanError!void {
     const resolved_expected = expected.resolve();
     const resolved_actual = actual.resolve();
 
@@ -44,6 +44,6 @@ pub fn unify(expected: *Usage, actual: *Usage) ScanError!void {
     }
 
     for (resolved_expected.function, resolved_actual.function) |*left, *right| {
-        try unify(&left.usage, &right.usage);
+        try unify_usages(&left.usage, &right.usage);
     }
 }

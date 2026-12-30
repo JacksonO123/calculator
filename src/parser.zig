@@ -116,6 +116,7 @@ fn parse_base_conditions(
 
     var conditions: std.ArrayList(BaseCondition) = .empty;
     try conditions.append(allocator, try parse_base_condition(allocator, context, writer));
+
     while ((try tokens.peak()).tok_type == .Comma) {
         try tokens.expect_token(.Comma);
         try conditions.append(allocator, try parse_base_condition(allocator, context, writer));
@@ -133,6 +134,7 @@ fn parse_base_condition(
     const tokens = context.tokens;
     var matches: std.ArrayList(BaseCondition.Match) = .empty;
     try matches.append(allocator, try parse_base_match(allocator, context, writer));
+
     while ((try tokens.peak()).tok_type == .Comma) {
         try tokens.expect_token(.Comma);
         try matches.append(allocator, try parse_base_match(allocator, context, writer));
@@ -208,11 +210,13 @@ fn parse_precedence(
         .Number => |num| try context.node_allocator.new_node(.from(.{ .Number = num })),
         .Operator => |op| a: {
             if (op != .Sub) return error.UnexpectedToken;
+
             const operand = try parse_precedence(allocator, context, writer, .exponentiation);
             if (operand.variant == .Number) {
                 operand.variant.Number = -operand.variant.Number;
                 break :a operand;
             }
+
             break :a try context.node_allocator.new_node(.from(.{
                 .Expr = .{
                     .op = .Sub,
@@ -266,19 +270,23 @@ fn parse_precedence(
 
 fn parse_func_call(allocator: Allocator, context: *Context, writer: *Writer, name: []const u8) !*Node {
     var params: std.ArrayList(*Node) = .empty;
-
     var derivatives: std.ArrayList(Derivative) = .empty;
-    const tokens = context.tokens;
-    while ((try tokens.peak_fixed()).tok_type == .Prime) {
-        _ = try tokens.take_fixed();
-        const variable = if ((try tokens.peak_fixed()).tok_type == .Identifier)
-            (try tokens.take_fixed()).tok_type.Identifier
+
+    while ((try context.tokens.peak_fixed()).tok_type == .Prime) {
+        _ = try context.tokens.take_fixed();
+        const variable = if ((try context.tokens.peak_fixed()).tok_type == .Identifier)
+            (try context.tokens.take_fixed()).tok_type.Identifier
         else
             null;
         try derivatives.append(allocator, .{ .variable = variable });
     }
-    if ((try tokens.peak_fixed()).tok_type != .LParen) return error.UnexpectedToken;
+
+    if ((try context.tokens.peak_fixed()).tok_type != .LParen) {
+        return error.UnexpectedToken;
+    }
+
     try context.tokens.expect_token(.LParen);
+
     while ((try context.tokens.peak()).tok_type != .RParen) {
         if (params.items.len != 0) try context.tokens.expect_token(.Comma);
         const param = try parse_expr(allocator, context, writer);

@@ -9,6 +9,7 @@ const parser = @import("parser.zig");
 const scanner = @import("scanner.zig");
 const tokenizer = @import("tokenizer.zig");
 const TokenUtil = tokenizer.TokenUtil;
+const derive = @import("derive.zig");
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
@@ -52,16 +53,19 @@ pub fn main(init: std.process.Init) !void {
     for (statements) |statement| {
         try statement.write(writer);
         try writer.writeByte('\n');
+
         const node = statement.Expr;
         if (node.variant != .FuncCall or node.variant.FuncCall.derivatives.len == 0) continue;
-        const body = @import("derive.zig").derivative_body(arena, &context, node.variant.FuncCall) catch |err| switch (err) {
-            error.UnsupportedConditionalDerivative => {
-                try writer.writeAll("  Derivative unavailable for functions with base conditions.\n");
-                continue;
-            },
-            else => return err,
-        };
+        const body = derive.derivative_body(arena, &context, node.variant.FuncCall) catch |err|
+            switch (err) {
+                error.UnsupportedConditionalDerivative => {
+                    try writer.writeAll("  Derivative unavailable for functions with base conditions.\n");
+                    continue;
+                },
+                else => return err,
+            };
         defer context.deinit_tree(body);
+
         try writer.writeAll("  Symbolic derivative: ");
         try body.write(writer);
         try writer.writeByte('\n');
