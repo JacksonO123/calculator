@@ -19,6 +19,10 @@ pub fn build(b: *std.Build) void {
 
     b.installArtifact(exe);
 
+    const tests = b.addTest(.{ .root_module = exe_mod });
+    const test_step = b.step("test", "Run calculator tests");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+
     const run_step = b.step("run", "run debug build");
     const run_artifact = b.addRunArtifact(exe);
     run_step.dependOn(&run_artifact.step);

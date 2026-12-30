@@ -7,18 +7,37 @@ pub const ParserError = error{
     DivideByZero,
     UnexpectedEqInExpr,
     UnexpectedPrimeInExpr,
+    UnexpectedBraceInExpr,
+    UnexpectedColonInExpr,
     ExpectedExprBeforeSemicolon,
     ExpectedIdentifierForParamName,
     UnexpectedCommaInExpr,
+    ExpectedIdentifierForBaseCondition,
 } || Allocator.Error || TokenError || Writer.Error;
 
 pub const ScanError = error{
     IdentExpectedToBeFunctionUsage,
     IdentExpectedToBeValueUsage,
-};
+    FunctionNotFound,
+    UnexpectedUndefinedFunction,
+    UnresolvedCallTarget,
+    UnexpectedUndefinedVar,
+    MissingBaseCondition,
+    IncompleteBaseCondition,
+    DuplicateBaseParameter,
+    BaseConditionIdentIsNotParam,
+    BaseConditionInputExprCannotContainItsOwnFunction,
+    BaseConditionResultExprCannotContainItsOwnFunction,
+    DetectedNonConstrainableRecursiveFunction,
+    FunctionCallParamCountMismatch,
+    NoDerivativeParameter,
+    ExpectedDerivativeParameter,
+    UnknownDerivativeParameter,
+    DerivativeParameterMustBeNumeric,
+} || Allocator.Error;
 
 pub const TokenizeError = error{
-    NumberHasTwoPeriods,
+    NumberOutOfRange,
     ExpectedCharacterFoundNothing,
     UnexpectedCharacter,
 };
