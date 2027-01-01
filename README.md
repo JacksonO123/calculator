@@ -8,7 +8,8 @@ By _Jackson Otto_
 
 ## Build and test
 
-Use Zig 0.16.0. The default build does not require LLVM.
+Use Zig 0.16.0 and LLVM 18 with its development headers, shared library and
+native backend. Make sure `llvm-config` on your `PATH` points to LLVM 18.
 
 ```sh
 zig build
@@ -16,18 +17,8 @@ zig build test
 zig build run -- input/test.txt
 ```
 
-### Optional LLVM build
+If you have several LLVM installations, pass
+`-Dllvm-config=/absolute/path/to/llvm-config` to select one.
+The test suite checks that the linked library and headers have the same version.
 
-Install LLVM 18 with its development headers, shared library and native backend.
-The build uses `llvm-config` from your PATH. To select a specific installation,
-pass `-Dllvm-config=/absolute/path/to/llvm-config` with `-Dllvm=true`.
-
-```sh
-zig build -Dllvm=true
-zig build test -Dllvm=true
-```
-
-The LLVM test checks that the linked library and headers have the same version.
-This option currently adds the LLVM dependency. The calculator still runs the
-symbolic commands. The LLVM build requires a native target and has been tested
-on Apple silicon with LLVM 18.1.8.
+The build targets the host CPU. It has been tested on Apple silicon with LLVM 18.1.8.
