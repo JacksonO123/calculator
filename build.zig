@@ -10,7 +10,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    linkLlvm(b, exe_mod, target);
+    link_llvm(b, exe_mod, target);
 
     const name = if (optimize == .Debug) "calc-debug" else "calc";
 
@@ -34,43 +34,43 @@ pub fn build(b: *std.Build) void {
     }
 }
 
-fn linkLlvm(b: *std.Build, module: *std.Build.Module, target: std.Build.ResolvedTarget) void {
+fn link_llvm(b: *std.Build, module: *std.Build.Module, target: std.Build.ResolvedTarget) void {
     const config = b.option([]const u8, "llvm-config", "Path to llvm-config") orelse "llvm-config";
 
     if (!target.query.isNativeTriple()) {
         std.process.fatal("LLVM requires a native build. Remove -Dtarget.", .{});
     }
 
-    const version = llvmConfig(b, config, &.{"--version"});
+    const version = llvm_config(b, config, &.{"--version"});
     if (!std.mem.startsWith(u8, version, "18.")) {
         std.process.fatal("expected LLVM 18, found '{s}'. Set -Dllvm-config to the LLVM 18 executable.", .{version});
     }
 
-    const targets = llvmConfig(b, config, &.{"--targets-built"});
-    requireBackend(target.result.cpu.arch, targets);
+    const targets = llvm_config(b, config, &.{"--targets-built"});
+    require_backend(target.result.cpu.arch, targets);
 
-    const include_dir = llvmConfig(b, config, &.{"--includedir"});
-    const lib_dir = llvmConfig(b, config, &.{"--libdir"});
+    const include_dir = llvm_config(b, config, &.{"--includedir"});
+    const lib_dir = llvm_config(b, config, &.{"--libdir"});
 
-    _ = requireFile(b, include_dir, "llvm-c/LLJIT.h");
+    _ = require_file(b, include_dir, "llvm-c/LLJIT.h");
     module.addIncludePath(.{ .cwd_relative = include_dir });
     module.addRPath(.{ .cwd_relative = lib_dir });
     module.link_libc = true;
 
     // Use the exact files from llvm-config, even when several versions are installed.
     const components = .{ "core", "orcjit", "native", "passes" };
-    const libraries = llvmConfig(b, config, &(.{ "--link-shared", "--libnames" } ++ components));
+    const libraries = llvm_config(b, config, &(.{ "--link-shared", "--libnames" } ++ components));
     if (libraries.len == 0) {
         std.process.fatal("no shared LLVM library reported by {s}", .{config});
     }
 
     var files = std.mem.tokenizeAny(u8, libraries, " \t\r\n");
     while (files.next()) |file| {
-        const path = requireFile(b, lib_dir, file);
+        const path = require_file(b, lib_dir, file);
         module.addObjectFile(.{ .cwd_relative = path });
     }
 
-    const system_libs = llvmConfig(b, config, &(.{ "--link-shared", "--system-libs" } ++ components));
+    const system_libs = llvm_config(b, config, &(.{ "--link-shared", "--system-libs" } ++ components));
     var flags = std.mem.tokenizeAny(u8, system_libs, " \t\r\n");
     while (flags.next()) |flag| {
         if (!std.mem.startsWith(u8, flag, "-l") or flag.len == 2) {
@@ -80,7 +80,7 @@ fn linkLlvm(b: *std.Build, module: *std.Build.Module, target: std.Build.Resolved
     }
 }
 
-fn requireBackend(arch: std.Target.Cpu.Arch, targets: []const u8) void {
+fn require_backend(arch: std.Target.Cpu.Arch, targets: []const u8) void {
     const backend = switch (arch) {
         .aarch64 => "AArch64",
         .x86_64 => "X86",
@@ -95,7 +95,7 @@ fn requireBackend(arch: std.Target.Cpu.Arch, targets: []const u8) void {
     std.process.fatal("select an LLVM 18 installation with the {s} backend", .{backend});
 }
 
-fn requireFile(b: *std.Build, directory: []const u8, file: []const u8) []const u8 {
+fn require_file(b: *std.Build, directory: []const u8, file: []const u8) []const u8 {
     const path = b.pathJoin(&.{ directory, file });
     std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch |err| {
         std.process.fatal(
@@ -106,7 +106,7 @@ fn requireFile(b: *std.Build, directory: []const u8, file: []const u8) []const u
     return path;
 }
 
-fn llvmConfig(b: *std.Build, config: []const u8, comptime args: []const []const u8) []const u8 {
+fn llvm_config(b: *std.Build, config: []const u8, comptime args: []const []const u8) []const u8 {
     var argv: [args.len + 1][]const u8 = undefined;
     argv[0] = config;
     @memcpy(argv[1..], args);
