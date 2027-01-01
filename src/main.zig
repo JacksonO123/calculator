@@ -78,6 +78,10 @@ fn read_relative_file(allocator: Allocator, io: std.Io, path: []const u8) ![]con
     return try std.Io.Dir.readFileAlloc(std.Io.Dir.cwd(), io, path, allocator, .unlimited);
 }
 
+test {
+    _ = @import("numeric/llvm_c.zig");
+}
+
 fn checkProgram(code: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
